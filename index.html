@@ -2190,7 +2190,8 @@ const starTree = (function buildStarTree() {
 
 /* ---- 3.3 树顶星尘五角星 ---- */
 const topperStar = (function buildStar() {
-  const outer = 0.66;
+  const starScale = 0.80;
+  const outer = 0.66 * starScale;
   const inner = outer * 0.405;
   const points = 5;
   const starPoints = [];
@@ -2244,13 +2245,11 @@ const topperStar = (function buildStar() {
   pathTexture.needsUpdate = true;
 
   const layers = [
-    { scale: .94, weight: .23, speed: .0100, size: 1.12 },
-    { scale: .80, weight: .19, speed: -.0085, size: .98 },
-    { scale: .65, weight: .16, speed: .0073, size: .88 },
-    { scale: .51, weight: .14, speed: -.0062, size: .78 },
-    { scale: .39, weight: .12, speed: .0052, size: .70 },
-    { scale: .28, weight: .095, speed: -.0043, size: .62 },
-    { scale: .18, weight: .065, speed: .0035, size: .56 }
+    { scale: .94, weight: .28, speed: .0100, size: 1.12 },
+    { scale: .78, weight: .23, speed: -.0084, size: 1.00 },
+    { scale: .62, weight: .19, speed: .0068, size: .87 },
+    { scale: .44, weight: .16, speed: -.0053, size: .74 },
+    { scale: .27, weight: .14, speed: .0042, size: .62 }
   ];
   // 树顶星在画面中较小，粒子数量按可见面积控制，避免高密度叠成实心白块。
   const particleCount = lowEnd ? 360 : (isMobile ? 720 : 1180);
@@ -2410,21 +2409,22 @@ const topperStar = (function buildStar() {
     g.add(halo);
     return halo;
   }
-  const halo = makeHalo(0xaed9ff, 2.7, .46);
-  const coreHalo = makeHalo(0xffd99a, 1.38, .52);
+  const halo = makeHalo(0xaed9ff, 2.7 * starScale, .46);
+  const coreHalo = makeHalo(0xffd99a, 1.38 * starScale, .52);
 
   // 星顶打光
   const starLight = new THREE.PointLight(0xffd9a6, 8.8, 8, 2);
   starLight.position.z = 0.35;
   g.add(starLight);
 
-  g.position.set(0, treeApex + 0.62, 0);   // 略高于真实树尖，避免星角穿进枝叶
+  g.position.set(0, treeApex + 0.62 * starScale, 0);   // 缩小时同步降低悬挂高度
   treeGroup.add(g);
 
   return {
     group: g,
     visual,
     dustMaterials,
+    starScale,
     halo,
     coreHalo,
     light: starLight,
@@ -4724,9 +4724,9 @@ function animate(now = performance.now()) {
     material.uniforms.uMotion.value = reduceMotionQuery.matches ? 0 : 1;
   }
   const twinkle = 0.85 + Math.sin(time * 1.8) * 0.15;
-  topperStar.halo.scale.setScalar(2.7 * twinkle);
+  topperStar.halo.scale.setScalar(2.7 * topperStar.starScale * twinkle);
   topperStar.halo.material.opacity = .46 * twinkle;
-  topperStar.coreHalo.scale.setScalar(1.38 * (0.94 + twinkle * .06));
+  topperStar.coreHalo.scale.setScalar(1.38 * topperStar.starScale * (0.94 + twinkle * .06));
   topperStar.coreHalo.material.opacity = .52 * (0.92 + twinkle * .08);
 
   /* 7.4 装饰轻微摆动 */
