@@ -1351,13 +1351,14 @@ function fadeBackgroundMusic(targetVolume, durationMs = 1800) {
   bgmFadeFrame = requestAnimationFrame(step);
 }
 
-function startBackgroundMusic(restart = false) {
+function startBackgroundMusic(restart = false, fromUserGesture = false) {
   if (restart && bgmStarted) {
     bgMusic.currentTime = 0;
     fadeBackgroundMusic(BGM_VOLUME, 500);
     return;
   }
-  if (bgmStarted || bgmStarting) return;
+  // iOS Safari 可能让自动播放请求长期挂起；真实触摸必须绕过该等待锁。
+  if (bgmStarted || (bgmStarting && !fromUserGesture)) return;
   bgmStarting = true;
   bgMusic.volume = 0;
   const playAttempt = bgMusic.play();
@@ -1373,15 +1374,15 @@ function startBackgroundMusic(restart = false) {
 }
 
 function unlockBackgroundMusic() {
-  startBackgroundMusic();
+  startBackgroundMusic(false, true);
 }
 
 // 自动播放策略允许时立即开始；被拦截后，在音频就绪或首次用户操作时继续尝试。
 function bindBackgroundMusicUnlock() {
   if (bgmUnlockBound) return;
   bgmUnlockBound = true;
-  ['pointerdown', 'touchstart', 'click', 'keydown'].forEach((eventName) => {
-    document.addEventListener(eventName, unlockBackgroundMusic, { passive: true });
+  ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click', 'keydown'].forEach((eventName) => {
+    document.addEventListener(eventName, unlockBackgroundMusic, { capture: true, passive: true });
   });
   ['loadedmetadata', 'canplay', 'canplaythrough'].forEach((eventName) => {
     bgMusic.addEventListener(eventName, unlockBackgroundMusic, { passive: true });
@@ -1389,6 +1390,13 @@ function bindBackgroundMusicUnlock() {
   window.addEventListener('pageshow', unlockBackgroundMusic);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') startBackgroundMusic();
+  });
+  bgMusic.addEventListener('playing', () => {
+    bgmStarting = false;
+    if (!bgmStarted) {
+      bgmStarted = true;
+      fadeBackgroundMusic(BGM_VOLUME);
+    }
   });
 }
 
@@ -5500,7 +5508,10 @@ function handleCanvasTap(clientX, clientY) {
 
   raycaster.setFromCamera(pointerNDC, camera);
   if (photoPickables.length > 0) {
-    const hits = raycaster.intersectObjects(photoPickables, false);
+    const visiblePhotoStars = photoPickables.filter((item) =>
+      item.visible && item.material.opacity > 0.28
+    );
+    const hits = raycaster.intersectObjects(visiblePhotoStars, false);
     if (hits.length > 0) {
       const rec = hits[0].object.userData.record;
       if (rec) {
@@ -5903,6 +5914,17 @@ function restartOpeningAnimation() {
     }
   }
 
+  // 重播时先收起照片，等树体成形后再逐张缓慢浮现。
+  for (const photo of photos) {
+    photo.group.visible = reduceMotionQuery.matches;
+    photo.group.material.opacity = reduceMotionQuery.matches ? 1 : 0;
+    photo.group.scale.setScalar(photo.size * (reduceMotionQuery.matches ? 1 : 0.88));
+    if (photo.card) {
+      photo.card.visible = false;
+      photo.card.material.opacity = 0;
+    }
+  }
+
   for (let index = 0; index < groundGifts.length; index++) {
     const gift = groundGifts[index];
     const physics = gift.userData.physics;
@@ -6065,10 +6087,18 @@ function animate(now = performance.now()) {
     if (reveal.active && reveal.record === p) continue;   // 正在召唤的这张交给动画控制
     const sp = p.group;
 
+    const revealOrder = photos.length > 1 ? i / (photos.length - 1) : 0;
+    const revealStart = OPENING_TIMELINE.treeEnd + 0.22 + revealOrder * 0.9;
+    const appearance = reduceMotionQuery.matches
+      ? 1
+      : THREE.MathUtils.smoothstep(openingTime, revealStart, revealStart + 1.65);
+
     sp.position.y = p.baseY + Math.sin(time * 0.8 + p.phase) * 0.035;
 
     const pulse = 1 + Math.sin(time * 1.3 * sp.userData.swaySpeed + p.phase) * 0.07 * sp.userData.pulse;
-    sp.scale.setScalar(p.size * pulse);
+    sp.scale.setScalar(p.size * pulse * (0.88 + appearance * 0.12));
+    sp.material.opacity = appearance;
+    sp.visible = appearance > 0.004;
   }
 
   /* 7.5b 星光记忆召唤动画 */
